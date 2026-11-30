@@ -2142,3 +2142,121 @@ The tested broker and harness changes were uncommitted at the time of this run.
 **Teardown Result:**
 
 Both test brokers stopped, the subscriber exited with status `0`, publisher connections closed, and both temporary data directories were removed.
+
+
+## 7 Final Verification and Submission Record
+
+**Final code version:**
+
+[INPUT — final committed version from `git rev-parse --short HEAD`.]
+
+The successful F-8 retest used HEAD `285e384` with local broker and harness changes.
+
+**Clean-clone machine / environment:**
+
+Testing was performed on macOS using Python 3.14.
+
+Clean-clone verification: [INPUT — environment and result.]
+
+**README instructions followed and result:**
+
+[INPUT — record the README steps followed and their results.]
+
+**Full-suite command:**
+
+```bash
+python3 -m unittest discover -s tests
+```
+
+**Actual full-suite output / test counts:**
+
+```text
+----------------------------------------------------------------------
+Ran 102 tests in 1.177s
+
+OK
+```
+
+- Tests run: 102.
+- Failures: 0.
+- Errors: 0.
+- Verdict: **PASS**.
+
+Previously recorded results:
+
+- Full suite: 102 tests passed before the latest changes.
+- Updated storage suite: 20 tests passed in 0.017 seconds.
+- Additional broker storage checks: 2 tests passed separately.
+
+**Protocol stage verdict:**
+
+PASS — the recorded protocol tests and coverage-gap retests passed.
+
+**Storage stage verdict:**
+
+PASS — all 20 storage tests and the two separately run broker storage checks passed.
+
+**Fan-out stage verdict:**
+
+PASS for the recorded matching-topic delivery checks. ResponseTeam and ResearchArchive received the sighting event, while PublicShield received no corresponding event.
+
+**Reconnect replay stage verdict:**
+
+PASS — three events published while the subscriber was offline replayed in order after reconnecting with the same identity. The stored offset advanced from `1` to `4`.
+
+**Fault cases passed:**
+
+**8 / 8 — PASS.**
+
+- F-1: Broker killed mid-append — PASS.
+- F-2: Subscriber killed before acknowledgment — PASS.
+- F-3: ACK lost on the wire — PASS.
+- F-4: Two publishers on the same topic — PASS.
+- F-5: Broker restart with a populated log — PASS.
+- F-6: All subscribers offline with keep-all retention — PASS.
+- F-7: Duplicate SUB with the same subscriber ID — PASS.
+- F-8: Clean shutdown under load — PASS after retesting.
+
+**Fault cases failed, blocked, or not run:**
+
+None in the latest documented individual case results.
+
+The earlier F-8 failure was resolved for the tested scenario and successfully retested on November 30, 2026.
+
+**Known limitations and evidence references:**
+
+- F-1 covered one controlled crash point.
+- Events are retained under the agreed keep-all policy; pruning is not implemented.
+- Duplicate suppression uses bounded in-memory state.
+- The system has one broker without broker replication.
+- GET_STATS has a parser but no broker handler in the supplied implementation.
+- Complete atomic-write sequencing and durability after directory-sync failure were not fully verified.
+- F-8 used a 2-second drain budget with 0.01-second timing tolerance and a separate 0.25-second process-exit allowance.
+- F-8 measured a drain duration of `2.006733291999808` seconds and total shutdown duration of `2.0126107919995775` seconds.
+- One interrupted publication committed without a captured PUB_ACK; this outcome was recorded separately.
+
+Evidence is included in the corresponding test and retest sections. Complete F-8 retest output was saved at `/tmp/vigil-f08-retest.txt`.
+
+**Overall conclusion supported by the results:**
+
+PASS for the documented test runs.
+
+The recorded results demonstrate matching-topic delivery, persistent storage, ACK-based progress tracking, reconnect replay, and successful outcomes for all eight automated fault cases under the documented conditions.
+
+**Fault tolerance and recovery section supplied for SDD:**
+
+The supplied System Design Document includes a Failure Handling and Recovery section.
+
+SUPPLIED — the System Design Document includes a Failure Handling
+and Recovery section. The updated F-8 result should state that
+shutdown draining passed its retest with the documented timing
+tolerance and process-exit allowance.
+
+**Completion target from the implementation stack:**
+
+Phases 1–4 pass and at least 7 of 8 fault cases pass, with failures documented honestly.
+
+**Actual fault-testing result: 8 of 8 passed.**
+
+**Full-suite result: 102 tests passed in 1.177 seconds,
+with 0 failures and 0 errors.**
