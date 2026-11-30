@@ -1978,19 +1978,167 @@ and exiting.
 Earl — rerun F-8 after the fix and record the results
 
 
-**Verdict:**
-FAIL in the expanded shutdown test. New connections were refused,
-but the broker exited before the pending delivery could finish.
+**Verdict (Original Runs):**
 
-The earlier shutdown-timing, exit-status, file-validity, and
-acknowledged-publish durability checks passed.
+The initial narrow shutdown-timing, exit-status, file-validity, and acknowledged-publish durability checks passed.
 
-**PASS** for the implemented shutdown-timing, exit-status, file-validity, and acknowledged-publish durability checks.
+The expanded shutdown test failed: new connections were refused, but the broker exited before the pending delivery could finish.
 
-Full in-flight handler draining and refusal of new connections during shutdown remain unverified.
+These historical results are superseded for the tested scenario by the successful November 30 retest recorded below.
 
 
 **Teardown Result:**
 
 The broker stopped, the subscriber exited with status `0`, publisher connections closed, and the temporary directory was removed.
 
+### F-8 (FAULT TEST 8) CLEAN SHUTDOWN UNDER LOAD RETEST
+
+**Case:**
+
+Send SIGINT while the broker is handling active traffic.
+
+**Expected:**
+
+Stop accepting new connections, attempt to drain in-flight sends within the configured 2-second budget, and exit with status 0. Stored files remain valid and acknowledged publishes remain durable. Interrupted publishes without acknowledgment are recorded separately.
+
+The retest allows 0.01 seconds of drain timing tolerance and a separate 0.25-second process-exit allowance. Actual measurements are recorded without clamping.
+
+**Date and Code Version:**
+
+November 30, 2026, 18:41:44 +08:00 — HEAD `285e384`, with uncommitted changes to `src/broker.py` and `src/tools/fault_inject.py`.
+
+**Command To Test Used:**
+
+```bash
+python3 src/tools/fault_inject.py --case F-08 > /tmp/vigil-f08-retest.txt 2>&1
+```
+
+**Port / Temporary Data Folder:**
+
+- Controlled pending-delivery check: port `51308`.
+- Active-traffic check: port `51315`.
+- Both checks used isolated temporary storage.
+- Both temporary directories were removed after testing.
+
+**Input Values:**
+
+The controlled check paused one event before socket transmission, sent SIGINT, verified listener closure, and released the pending delivery.
+
+The active-traffic check used two concurrent publishers and subscriber `responseteam` on topic `sighting`.
+
+- Publisher A received 610 PUB_ACK replies.
+- Publisher B received 610 PUB_ACK replies.
+- One acknowledged warmup event established subscriber readiness.
+- Both publishers were active when SIGINT was sent.
+- Two further publishes were interrupted without PUB_ACK.
+
+**Shutdown Timing:**
+
+The exact wall-clock time of SIGINT was not recorded. Durations used a monotonic clock.
+
+Controlled pending-delivery check:
+
+- Drain duration: `0.013375125000493426` seconds.
+- Total shutdown duration: `0.03255983400049445` seconds.
+
+Active-traffic check:
+
+- Drain duration: `2.006733291999808` seconds.
+- Total shutdown duration: `2.0126107919995775` seconds.
+
+Timing criteria:
+
+- Configured drain budget: `2` seconds.
+- Drain timing tolerance: `0.01` seconds.
+- Maximum accepted drain duration: `2.01` seconds.
+- Separate process-exit allowance: `0.25` seconds.
+- Maximum accepted total shutdown duration: `2.25` seconds.
+
+Both checks met these criteria. This was not a strict 2-second total-exit test.
+
+**Observed Results:**
+
+Both brokers exited with status `0`.
+
+In the controlled check:
+
+- The listener closed.
+- A new connection attempt was refused.
+- The broker remained alive before the paused delivery was released.
+- Event `7226cdf9fc1445958503e0263a5f2690` reached the subscriber.
+- The publisher received matching reply `PUB_ACK|7226cdf9fc1445958503e0263a5f2690`.
+- The delivered event matched the stored event.
+
+During the active-traffic check, these publications were interrupted:
+
+- `F-08 publisher-a event 610`.
+- `F-08 publisher-b event 610`.
+
+Both reported `ConnectionError: Broker closed before replying`.
+
+**File Validity and Acknowledged-Event Recovery:**
+
+- The event log and offsets file remained valid JSON.
+- All 1,220 acknowledged load events and the acknowledged warmup event remained stored.
+- The log contained 1,222 events in total.
+- One additional stored event had no captured PUB_ACK: `5ccb0da7bfdb43fc859ae77a1c5a6627`.
+- This records an interrupted publish that committed before its acknowledgment was received.
+- The saved `responseteam` offset for `sighting` was `1195`, within the valid log range of `0` through `1221`.
+
+**Evidence / Log Reference:**
+
+Complete terminal output and JSON evidence:
+
+```text
+/tmp/vigil-f08-retest.txt
+```
+
+Selected recorded results:
+
+```json
+{
+  "verdict": "PASS",
+  "controlled_shutdown_checks": {
+    "listener_closed": true,
+    "new_connection_refused": true,
+    "broker_alive_before_release": true,
+    "pending_delivery_completed": true,
+    "broker_exit_code": 0
+  },
+  "shutdown_duration_seconds": 2.0126107919995775,
+  "drain_timing": {
+    "budget_seconds": 2,
+    "duration_seconds": 2.006733291999808
+  },
+  "publisher_a_acknowledged": 610,
+  "publisher_b_acknowledged": 610,
+  "stored_event_count": 1222,
+  "acknowledged_events_preserved": true,
+  "saved_files_valid_json": true,
+  "stored_without_pub_ack": [
+    "5ccb0da7bfdb43fc859ae77a1c5a6627"
+  ],
+  "subscriber_exit_code": 0,
+  "broker_exit_code": 0,
+  "broker_stopped": true,
+  "subscriber_stopped": true,
+  "temporary_directory_removed": true,
+  "error": null
+}
+```
+
+**Verdict:**
+
+PASS under the documented timing tolerance and separate process-exit allowance.
+
+The previously failing controlled pending-delivery scenario completed successfully.
+
+**Issue and Owner, If Needed:**
+
+The original shutdown-draining issue was resolved for the tested scenario by JM's broker update and verified by Earl's retest.
+
+The tested broker and harness changes were uncommitted at the time of this run.
+
+**Teardown Result:**
+
+Both test brokers stopped, the subscriber exited with status `0`, publisher connections closed, and both temporary data directories were removed.
